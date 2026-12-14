@@ -148,7 +148,7 @@ function buildSamples(){
 }
 
 /* ---------------- Store ---------------- */
-const LS_KEY = 'oe_v1';
+const LS_KEY = 'oe_v2';
 function defaultState(){
   return {
     opportunities: [], benchmarks: [], prefs: { taxRate: 0.065 },
@@ -162,13 +162,7 @@ function loadState(){
 }
 function saveState(){ try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e){} }
 function seedIfNeeded(){
-  if (state.seeded) return;
-  const s = buildSamples();
-  state.opportunities = s.opps;
-  state.benchmarks = s.benchmarks;
-  state.selectedOppId = 's1';
   state.seeded = true;
-  saveState();
 }
 function defaultCostInputs(){
   return { taxRate: state.prefs.taxRate, registrationFee: 0, documentationFee: 0, transportation: 0, inspection: 0, repairs: 0,
@@ -382,8 +376,12 @@ const LocalExtractor = {
     }
     const y = t.match(/\b(19\d{2}|20[0-3]\d)\b/);
     if (y) put('year', parseInt(y[0], 10), 0.9);
-    const p = raw.match(/\$\s?([1-9][0-9,]{2,8})(?:\.\d{2})?/);
-    if (p) put('listingPrice', parseFloat(p[1].replace(/,/g,'')), 0.85);
+    const shipM = raw.match(/\$\s?([0-9,]+)\s+shipping/i);
+    const shippingCost = shipM ? parseFloat(shipM[1].replace(/,/g, '')) : 0;
+    const priceCandidates = [...raw.matchAll(/\$\s?([1-9][0-9,]{2,8})(?:\.\d{2})?(?!\s+shipping)/gi)]
+      .map(m => parseFloat(m[1].replace(/,/g, '')))
+      .filter(n => !Number.isNaN(n));
+    if (priceCandidates.length) put('listingPrice', priceCandidates[0], 0.85);
     const m = t.match(/([0-9][0-9,]*)\s*(k\b)?\s*(miles|mile|mi\b)/i);
     if (m) {
       let miles = parseInt(m[1].replace(/,/g,''), 10);
@@ -392,8 +390,14 @@ const LocalExtractor = {
     }
     const v = raw.match(/\b[A-HJ-NPR-Z0-9]{17}\b/);
     if (v) put('vin', v[0], 0.95);
-    const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
-    for (const s of STATES){ if (new RegExp('\\b' + s + '\\b').test(t)){ put('locationState', s, 0.7); break; } }
+    const cityState = raw.match(/(?:in|from)\s+(?:CarMax\s+)?([A-Z][A-Za-z.\s]{1,28}?),\s*([A-Z]{2})\b/);
+    if (cityState) {
+      put('locationCity', cityState[1].trim(), 0.8);
+      put('locationState', cityState[2], 0.85);
+    } else {
+      const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
+      for (const s of STATES){ if (new RegExp('\\b' + s + '\\b').test(t)){ put('locationState', s, 0.7); break; } }
+    }
     const MAKES = ['Toyota','Honda','Ford','Chevrolet','BMW','Mercedes-Benz','Audi','Tesla','Nissan','Hyundai','Kia','Subaru','Jeep','Ram','GMC','Volkswagen','Mazda','Lexus','Volvo','Porsche','Acura','Buick','Cadillac','Chrysler','Dodge','Genesis','Infiniti','Land Rover','Lincoln','Mini','Mitsubishi','Rivian'];
     for (const mk of MAKES){
       const re = new RegExp('\\b' + mk.replace('-', '[-\\s]?') + '\\b(?:\\s+([A-Za-z0-9-]+))?', 'i');
@@ -409,6 +413,7 @@ const LocalExtractor = {
       categoryId: classify(t).categoryId,
       title: title || (detectedUrl ? new URL(detectedUrl).hostname + ' listing' : 'Untitled listing'),
       fields,
+      shippingCost,
       note: 'Parsed on-device' + (detectedUrl ? ' (URL + page text)' : '') + '. Review and correct any missing fields before saving.',
     };
   }
@@ -565,15 +570,21 @@ async function doExtract(){
   const urlOnly = val.match(/^https?:\/\/[^\s]+$/i);
   if (urlOnly){
     sourceUrl = urlOnly[0];
-    try {
+    const tryFetch = async (proxyUrl) => {
       const ctl = new AbortController();
-      setTimeout(() => ctl.abort(), 10000);
-      const r = await fetch('https://r.jina.ai/' + sourceUrl, { signal: ctl.signal, cache: 'no-store' });
-      if (r.ok){
-        const fetched = await r.text();
-        if (fetched && fetched.length > 80) combined = sourceUrl + '\n' + fetched.slice(0, 12000);
-      }
-    } catch {}
+      const timer = setTimeout(() => ctl.abort(), 20000);
+      try {
+        const r = await fetch(proxyUrl, { signal: ctl.signal, cache: 'no-store' });
+        if (r.ok) {
+          const txt = await r.text();
+          if (txt && txt.length > 80) return txt;
+        }
+      } catch {} finally { clearTimeout(timer); }
+      return null;
+    };
+    const fetched = (await tryFetch('https://r.jina.ai/' + sourceUrl)) ||
+                    (await tryFetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(sourceUrl)));
+    if (fetched) combined = sourceUrl + '\n' + fetched.slice(0, 15000);
   }
   pendingExtract = LocalExtractor.extract(combined, sourceUrl);
   pendingExtract.rawText = val;
@@ -587,9 +598,11 @@ function saveFromExtract(){
   const listing = {};
   Object.keys(pendingExtract.fields).forEach(k => { listing[k] = pendingExtract.fields[k].value; });
   const isUrl = /^https?:\/\//i.test(pendingExtract.rawText || '');
+  const ci = defaultCostInputs();
+  if (pendingExtract.shippingCost > 0) ci.transportation = pendingExtract.shippingCost;
   const opp = { categoryId: pendingExtract.categoryId, title: pendingExtract.title,
     source: { type:'paste', pastedText: pendingExtract.rawText, url: isUrl ? pendingExtract.rawText : null },
-    listing, notes:'', status:'new' };
+    listing, costInputs: ci, notes:'', status:'new' };
   addOpportunity(opp);
   state.selectedOppId = opp.id; pendingExtract = null; saveState();
   toast('Listing saved — open in Autopsy');

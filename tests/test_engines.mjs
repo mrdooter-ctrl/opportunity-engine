@@ -44,6 +44,19 @@ assert.equal(carmax.fields.mileage.value, 28000);
 assert.equal(carmax.fields.sellerType.value, 'Dealer');
 assert.equal(carmax.fields.listingUrl.value, 'https://www.carmax.com/car/26123456');
 
+const carmax70306819 = LocalExtractor.extract(
+  'https://www.carmax.com/car/70306819\nTitle: Used 2016 BMW 320 in Ft. Lauderdale, FL | CarMax\n## 2016 BMW 320 I 95k miles\n$13,599\n$449 shipping\nShips from CarMax Ft. Lauderdale, FL',
+  'https://www.carmax.com/car/70306819'
+);
+assert.equal(carmax70306819.fields.year.value, 2016);
+assert.equal(carmax70306819.fields.make.value, 'BMW');
+assert.equal(carmax70306819.fields.model.value, '320');
+assert.equal(carmax70306819.fields.listingPrice.value, 13599);
+assert.equal(carmax70306819.fields.mileage.value, 95000);
+assert.equal(carmax70306819.fields.locationCity.value, 'Ft. Lauderdale');
+assert.equal(carmax70306819.fields.locationState.value, 'FL');
+assert.equal(carmax70306819.shippingCost, 449);
+
 // 1. All 4 categories exist
 assert.ok(CATEGORIES.vehicle, 'vehicle category present');
 assert.ok(CATEGORIES.electronics, 'electronics category present');
