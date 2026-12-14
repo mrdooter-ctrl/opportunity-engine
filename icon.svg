@@ -1,14 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <rect width="128" height="128" rx="28" fill="#070B14"/>
   <rect x="6" y="6" width="116" height="116" rx="24" fill="none" stroke="#1E293B" stroke-width="3"/>
-  <!-- Dollar sign -->
-  <circle cx="42" cy="48" r="21" fill="#06281E" stroke="#10B981" stroke-width="3"/>
-  <text x="42" y="57" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="28" font-weight="800" fill="#10B981">$</text>
-  <!-- Butterfly net handle -->
-  <line x1="106" y1="106" x2="74" y2="70" stroke="#94A3B8" stroke-width="6" stroke-linecap="round"/>
-  <!-- Butterfly net rim -->
-  <ellipse cx="64" cy="54" rx="22" ry="15" transform="rotate(-38 64 54)" fill="none" stroke="#22D3EE" stroke-width="4.5"/>
-  <!-- Net mesh bag -->
-  <path d="M51 39 C68 24, 96 28, 92 53 C89 67, 79 71, 74 70" fill="none" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
-  <path d="M58 46 L86 44 M64 56 L89 54" stroke="#38BDF8" stroke-width="2" stroke-opacity="0.7" stroke-linecap="round"/>
+  <!-- Left flexing arm & bicep -->
+  <path d="M44 74 C28 76, 18 68, 19 52 C20 40, 29 36, 35 42 C38 45, 34 52, 31 53 C30 59, 35 63, 44 62" fill="none" stroke="#22D3EE" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="33" cy="41" r="6" fill="#22D3EE"/>
+  <!-- Right flexing arm & bicep -->
+  <path d="M84 74 C100 76, 110 68, 109 52 C108 40, 99 36, 93 42 C90 45, 94 52, 97 53 C98 59, 93 63, 84 62" fill="none" stroke="#22D3EE" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="95" cy="41" r="6" fill="#22D3EE"/>
+  <!-- Bold center Dollar sign -->
+  <text x="64" y="88" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="68" font-weight="900" fill="#10B981">$</text>
 </svg>
