@@ -75,6 +75,20 @@ const tesla3 = LocalExtractor.extract('2022 Tesla Model 3 Long Range $29,950 $42
 assert.equal(tesla3.fields.model.value, 'Model 3');
 assert.equal(tesla3.fields.listingPrice.value, 29950);
 
+const carmax70134570 = LocalExtractor.extract(
+  'https://www.carmax.com/car/70134570\nTitle: Used 2017 Ford Mustang in Manchester, NH | CarMax\n## 2017 Ford Mustang Ecoboost Premium 53k miles\n$21,998\n$1,199 shipping\nShips from CarMax Manchester, NH',
+  'https://www.carmax.com/car/70134570'
+);
+assert.equal(carmax70134570.categoryId, 'vehicle');
+assert.equal(carmax70134570.fields.year.value, 2017);
+assert.equal(carmax70134570.fields.make.value, 'Ford');
+assert.equal(carmax70134570.fields.model.value, 'Mustang');
+assert.equal(carmax70134570.fields.listingPrice.value, 21998);
+assert.equal(carmax70134570.fields.mileage.value, 53000);
+assert.equal(carmax70134570.fields.locationCity.value, 'Manchester');
+assert.equal(carmax70134570.fields.locationState.value, 'NH');
+assert.equal(carmax70134570.shippingCost, 1199);
+
 // 1. All 4 categories exist
 assert.ok(CATEGORIES.vehicle, 'vehicle category present');
 assert.ok(CATEGORIES.electronics, 'electronics category present');

@@ -164,6 +164,14 @@ function saveState(){ try { localStorage.setItem(LS_KEY, JSON.stringify(state));
 function seedIfNeeded(){
   state.seeded = true;
 }
+const STATE_TAX_RATES = {
+  AL:0.02, AK:0, AZ:0.056, AR:0.065, CA:0.0725, CO:0.029, CT:0.0635, DE:0, FL:0.06, GA:0.066,
+  HI:0.04, ID:0.06, IL:0.0625, IN:0.07, IA:0.05, KS:0.065, KY:0.06, LA:0.0445, ME:0.055, MD:0.06,
+  MA:0.0625, MI:0.06, MN:0.06875, MS:0.05, MO:0.04225, MT:0, NE:0.055, NV:0.0685, NH:0, NJ:0.06625,
+  NM:0.04, NY:0.04, NC:0.03, ND:0.05, OH:0.0575, OK:0.0325, OR:0, PA:0.06, RI:0.07, SC:0.05,
+  SD:0.04, TN:0.07, TX:0.0625, UT:0.0485, VT:0.06, VA:0.0415, WA:0.065, WV:0.06, WI:0.05, WY:0.04
+};
+
 function defaultCostInputs(){
   return { taxRate: state.prefs.taxRate, registrationFee: 0, documentationFee: 0, transportation: 0, inspection: 0, repairs: 0,
            financing: { used:false, downPayment:0, apr:6.5, termMonths:60 } };
@@ -401,7 +409,7 @@ const LocalExtractor = {
     if (v) put('vin', v[0], 0.95);
 
     const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
-    const cityComma = raw.match(/(?:in|from)?\s*(?:CarMax\s+)?([A-Z][A-Za-z.\s]{1,24}?),\s*([A-Z]{2})\b/);
+    const cityComma = raw.match(/(?:in|from)\s+(?:CarMax\s+)?([A-Z][A-Za-z.\s]{1,24}?),\s*([A-Z]{2})\b/);
     const citySpace = raw.match(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b/);
     if (cityComma && STATES.includes(cityComma[2])) {
       put('locationCity', cityComma[1].replace(/^(?:in|from|CarMax)\s+/i, '').trim(), 0.85);
@@ -664,6 +672,13 @@ function saveFromExtract(){
   Object.keys(pendingExtract.fields).forEach(k => { listing[k] = pendingExtract.fields[k].value; });
   const isUrl = /^https?:\/\//i.test(pendingExtract.rawText || '');
   const ci = defaultCostInputs();
+  if (listing.locationState && STATE_TAX_RATES[listing.locationState] !== undefined) {
+    ci.taxRate = STATE_TAX_RATES[listing.locationState];
+  }
+  if (listing.sellerType === 'Dealer') {
+    ci.documentationFee = 299;
+    ci.registrationFee = 150;
+  }
   if (pendingExtract.shippingCost > 0) ci.transportation = pendingExtract.shippingCost;
   const opp = { categoryId: pendingExtract.categoryId, title: pendingExtract.title,
     source: { type:'paste', pastedText: pendingExtract.rawText, url: isUrl ? pendingExtract.rawText : null },
@@ -764,6 +779,7 @@ function benchmarkHTML(opp, bm){
     '<div class="field"><label>Where did this number come from?</label><input id="bm_source" class="input" type="text" value="'+esc(bm?bm.source:'')+'" placeholder="e.g. My research / a listing I found"></div>' +
     '<div class="field"><label>Note (optional)</label><input id="bm_note" class="input" type="text" value="'+esc(bm?bm.note:'')+'" placeholder="Any context"></div>' +
     '<div class="btn-row"><button class="btn btn-secondary" data-action="remove-benchmark" '+(bm?'':'disabled')+'>Remove</button>' +
+    (opp.categoryId==='vehicle' && opp.listing.make ? '<button class="btn btn-secondary" data-action="fetch-comps">Fetch Live Comps</button>' : '') +
     '<button class="btn btn-primary" data-action="save-benchmark">'+(bm?'Update benchmark':'Save benchmark')+'</button></div>' +
   '</div>';
 }
@@ -816,6 +832,30 @@ function bindAutopsy(opp){
     if (!value || !source){ toast('Enter a benchmark value and where it came from'); return; }
     saveBenchmark(opp.id, kind, value, source, note);
     toast('Benchmark saved'); renderAutopsy();
+  });
+  $$('#screen [data-action="fetch-comps"]').forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = 'Fetching…';
+    try {
+      const slug = [opp.listing.make, opp.listing.model].filter(Boolean).map(s => String(s).toLowerCase().replace(/\s+/g, '-')).join('/');
+      const url = 'https://r.jina.ai/https://www.carmax.com/cars/' + slug;
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 15000);
+      const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
+      clearTimeout(timer);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const txt = await r.text();
+      const prices = [...txt.matchAll(/\$\s?([1-9][0-9,]{3,6})(?!\s*(?:shipping|\/mo|per\s*mo|month))/gi)]
+        .map(m => parseFloat(m[1].replace(/,/g, '')))
+        .filter(n => n >= 2000 && n <= 200000);
+      if (!prices.length) throw new Error('No comparable prices found');
+      const avg = Math.round(prices.reduce((a, x) => a + x, 0) / prices.length);
+      saveBenchmark(opp.id, 'asking_average', avg, 'CarMax live comps (' + prices.length + ' listings)', 'Fetched via CarMax search');
+      toast('Loaded ' + prices.length + ' live comps (avg ' + money(avg) + ')');
+      renderAutopsy();
+    } catch (err) {
+      toast('Comps unavailable: ' + (err.message || err));
+      b.disabled = false; b.textContent = 'Fetch Live Comps';
+    }
   });
   $$('#screen [data-action="remove-benchmark"]').forEach(b => b.onclick = () => { removeBenchmark(opp.id); toast('Benchmark removed'); renderAutopsy(); });
   $$('#screen [data-action="set-status"]').forEach(b => b.onclick = () => { opp.status = b.dataset.status; saveState(); renderAutopsy(); });
