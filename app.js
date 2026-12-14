@@ -516,7 +516,12 @@ const BENCHMARK_KIND_LABEL = { market_retail:'Market retail', trade_in:'Trade-in
 function pageHead(title, sub){ return '<div class="page-head"><h1 class="page-title">'+esc(title)+'</h1><p class="page-sub">'+esc(sub)+'</p></div>'; }
 function fmtNum(n){ return Number(n || 0).toLocaleString('en-US'); }
 function fmtMiles(n){ return isMissing(n) ? '—' : fmtNum(n) + ' mi'; }
-function regionOf(opp){ return [opp.listing.locationCity, opp.listing.locationState, opp.listing.locationRegion].filter(Boolean).join(', '); }
+function regionOf(opp){
+  const cs = [opp.listing.locationCity, opp.listing.locationState].filter(Boolean).join(', ');
+  const r = opp.listing.locationRegion || '';
+  if (cs && r && r.toLowerCase() === cs.toLowerCase()) return cs;
+  return cs || r;
+}
 function statusBadge(s){ return '<span class="badge '+STATUS_CLASS[s]+'">'+STATUS_LABEL[s]+'</span>'; }
 function srcTag(b){
   if (b.suppliedBy === 'sample') return '<span class="src-tag sample">⚠ Sample — not verified</span>';
@@ -661,8 +666,8 @@ async function doExtract(){
   }
   pendingExtract = LocalExtractor.extract(combined, sourceUrl);
   pendingExtract.rawText = val;
-  if (urlOnly && combined === val){
-    pendingExtract.note = 'Site blocked remote fetch (CORS/bot guard). Parsed URL slug only — paste listing text if price/mileage are missing.';
+  if (urlOnly && (combined === val || /just a moment|performing security verification|cf-browser-verification/i.test(combined))){
+    pendingExtract.note = 'Site returned a bot/CAPTCHA check (e.g. Carvana Cloudflare). Paste the listing text directly if price/mileage are missing.';
   }
   renderScanner();
 }
@@ -773,7 +778,7 @@ function benchmarkHTML(opp, bm){
         : '<p class="muted small">No benchmark yet. Add one below — the app never invents a market price.</p>') +
     '<div class="divider"></div>' +
     '<div class="grid2">' +
-      '<div class="field"><label>Type</label><select id="bm_kind">' + Object.keys(BENCHMARK_KIND_LABEL).map(k => '<option value="'+k+'">'+BENCHMARK_KIND_LABEL[k]+'</option>').join('') + '</select></div>' +
+      '<div class="field"><label>Type</label><select id="bm_kind">' + Object.keys(BENCHMARK_KIND_LABEL).map(k => '<option value="'+k+'" '+(bm&&bm.kind===k?'selected':'')+'>'+BENCHMARK_KIND_LABEL[k]+'</option>').join('') + '</select></div>' +
       numField('bm_value','Value', bm ? bm.value : '', { dollar:true, skipCf:true }) +
     '</div>' +
     '<div class="field"><label>Where did this number come from?</label><input id="bm_source" class="input" type="text" value="'+esc(bm?bm.source:'')+'" placeholder="e.g. My research / a listing I found"></div>' +
@@ -839,7 +844,7 @@ function bindAutopsy(opp){
       const slug = [opp.listing.make, opp.listing.model].filter(Boolean).map(s => String(s).toLowerCase().replace(/\s+/g, '-')).join('/');
       const url = 'https://r.jina.ai/https://www.carmax.com/cars/' + slug;
       const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 15000);
+      const timer = setTimeout(() => ctl.abort(), 25000);
       const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
       clearTimeout(timer);
       if (!r.ok) throw new Error('HTTP ' + r.status);
