@@ -57,6 +57,24 @@ assert.equal(carmax70306819.fields.locationCity.value, 'Ft. Lauderdale');
 assert.equal(carmax70306819.fields.locationState.value, 'FL');
 assert.equal(carmax70306819.shippingCost, 449);
 
+const carmaxCamera = LocalExtractor.extract(
+  'https://www.carmax.com/car/70306819\n2016 BMW 320 I 95k miles Rear View Camera $13,599 $449 shipping Ships from CarMax Ft. Lauderdale, FL © 2026 CarMax',
+  'https://www.carmax.com/car/70306819'
+);
+assert.equal(carmaxCamera.categoryId, 'vehicle');
+assert.equal(carmaxCamera.fields.year.value, 2016);
+
+const autoHonda = LocalExtractor.extract('2019 Honda CR-V EX Automatic Clean title Private party $22,499 Seattle WA');
+assert.equal(autoHonda.categoryId, 'vehicle');
+assert.equal(autoHonda.fields.titleStatus.value, 'Clean');
+assert.equal(autoHonda.fields.sellerType.value, 'Private');
+assert.equal(autoHonda.fields.locationCity.value, 'Seattle');
+assert.equal(autoHonda.fields.locationState.value, 'WA');
+
+const tesla3 = LocalExtractor.extract('2022 Tesla Model 3 Long Range $29,950 $428/mo Seattle WA');
+assert.equal(tesla3.fields.model.value, 'Model 3');
+assert.equal(tesla3.fields.listingPrice.value, 29950);
+
 // 1. All 4 categories exist
 assert.ok(CATEGORIES.vehicle, 'vehicle category present');
 assert.ok(CATEGORIES.electronics, 'electronics category present');

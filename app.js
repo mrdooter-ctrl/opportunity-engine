@@ -368,17 +368,26 @@ const LocalExtractor = {
     const urlMatch = raw.match(/https?:\/\/[^\s]+/i);
     const detectedUrl = sourceUrl || (urlMatch ? urlMatch[0] : null);
     const t = raw.replace(/https?:\/\/[^\s]+/gi, m => ' ' + m.replace(/[\/_-]+/g, ' ') + ' ');
+    const catInfo = classify(t);
     const fields = {};
     const put = (k, v, conf) => { fields[k] = { value: v, confidence: conf || 0.7 }; };
     if (detectedUrl) put('listingUrl', detectedUrl, 0.99);
-    if (/carmax\.com|carvana\.com|autotrader\.com|cars\.com|cargurus\.com/i.test(detectedUrl || raw)) {
+    if (/carmax\.com|carvana\.com|autotrader\.com|cars\.com|cargurus\.com|\bdealer\b/i.test(detectedUrl || raw)) {
       put('sellerType', 'Dealer', 0.9);
+    } else if (/private\s*party|private\s*seller/i.test(raw)) {
+      put('sellerType', 'Private', 0.85);
     }
-    const y = t.match(/\b(19\d{2}|20[0-3]\d)\b/);
+    if (/\bclean\s*title\b/i.test(raw)) put('titleStatus', 'Clean', 0.85);
+    else if (/\bsalvage\b/i.test(raw)) put('titleStatus', 'Salvage', 0.85);
+    else if (/\brebuilt\b/i.test(raw)) put('titleStatus', 'Rebuilt', 0.85);
+    else if (/\blien\b/i.test(raw)) put('titleStatus', 'Lien', 0.85);
+
+    const tNoCopyright = t.replace(/(?:©|copyright)\s*(?:19|20)\d{2}/gi, ' ');
+    const y = tNoCopyright.match(/\b(19\d{2}|20[0-3]\d)\b/);
     if (y) put('year', parseInt(y[0], 10), 0.9);
     const shipM = raw.match(/\$\s?([0-9,]+)\s+shipping/i);
     const shippingCost = shipM ? parseFloat(shipM[1].replace(/,/g, '')) : 0;
-    const priceCandidates = [...raw.matchAll(/\$\s?([1-9][0-9,]{2,8})(?:\.\d{2})?(?!\s+shipping)/gi)]
+    const priceCandidates = [...raw.matchAll(/\$\s?([1-9][0-9,]{2,8})(?:\.\d{2})?(?!\s*(?:shipping|\/mo\b|per\s*mo|month\b))/gi)]
       .map(m => parseFloat(m[1].replace(/,/g, '')))
       .filter(n => !Number.isNaN(n));
     if (priceCandidates.length) put('listingPrice', priceCandidates[0], 0.85);
@@ -390,27 +399,81 @@ const LocalExtractor = {
     }
     const v = raw.match(/\b[A-HJ-NPR-Z0-9]{17}\b/);
     if (v) put('vin', v[0], 0.95);
-    const cityState = raw.match(/(?:in|from)\s+(?:CarMax\s+)?([A-Z][A-Za-z.\s]{1,28}?),\s*([A-Z]{2})\b/);
-    if (cityState) {
-      put('locationCity', cityState[1].trim(), 0.8);
-      put('locationState', cityState[2], 0.85);
+
+    const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
+    const cityComma = raw.match(/(?:in|from)?\s*(?:CarMax\s+)?([A-Z][A-Za-z.\s]{1,24}?),\s*([A-Z]{2})\b/);
+    const citySpace = raw.match(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b/);
+    if (cityComma && STATES.includes(cityComma[2])) {
+      put('locationCity', cityComma[1].replace(/^(?:in|from|CarMax)\s+/i, '').trim(), 0.85);
+      put('locationState', cityComma[2], 0.85);
+    } else if (citySpace) {
+      put('locationCity', citySpace[1].trim(), 0.75);
+      put('locationState', citySpace[2], 0.8);
     } else {
-      const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
       for (const s of STATES){ if (new RegExp('\\b' + s + '\\b').test(t)){ put('locationState', s, 0.7); break; } }
     }
-    const MAKES = ['Toyota','Honda','Ford','Chevrolet','BMW','Mercedes-Benz','Audi','Tesla','Nissan','Hyundai','Kia','Subaru','Jeep','Ram','GMC','Volkswagen','Mazda','Lexus','Volvo','Porsche','Acura','Buick','Cadillac','Chrysler','Dodge','Genesis','Infiniti','Land Rover','Lincoln','Mini','Mitsubishi','Rivian'];
-    for (const mk of MAKES){
-      const re = new RegExp('\\b' + mk.replace('-', '[-\\s]?') + '\\b(?:\\s+([A-Za-z0-9-]+))?', 'i');
-      const hit = t.match(re);
-      if (hit){
-        put('make', mk, 0.85);
-        if (hit[1] && !/^(19|20)\d{2}$/.test(hit[1])) put('model', hit[1], 0.75);
-        break;
+    if (fields.locationCity || fields.locationState) {
+      put('locationRegion', [fields.locationCity && fields.locationCity.value, fields.locationState && fields.locationState.value].filter(Boolean).join(', '), 0.8);
+    }
+
+    if (catInfo.categoryId === 'vehicle') {
+      const MAKES = ['Toyota','Honda','Ford','Chevrolet','BMW','Mercedes-Benz','Audi','Tesla','Nissan','Hyundai','Kia','Subaru','Jeep','Ram','GMC','Volkswagen','Mazda','Lexus','Volvo','Porsche','Acura','Buick','Cadillac','Chrysler','Dodge','Genesis','Infiniti','Land Rover','Lincoln','Mini','Mitsubishi','Rivian'];
+      for (const mk of MAKES){
+        const re = new RegExp('\\b' + mk.replace('-', '[-\\s]?') + '\\b(?:\\s+(Model\\s+[A-Za-z0-9]+|[A-Za-z0-9-]+))?', 'i');
+        const hit = t.match(re);
+        if (hit){
+          put('make', mk, 0.85);
+          if (hit[1] && !/^(19|20)\d{2}$/.test(hit[1])) put('model', hit[1], 0.75);
+          break;
+        }
+      }
+    } else if (catInfo.categoryId === 'mechanical_watches') {
+      const W_BRANDS = ['Grand Seiko','Rolex','Omega','Tudor','Seiko','Cartier','Breitling','Patek Philippe','Audemars Piguet'];
+      for (const wb of W_BRANDS) {
+        const hit = t.match(new RegExp('\\b' + wb + '\\b(?:\\s+([A-Za-z0-9-]+(?:\\s+[A-Za-z0-9-]+)?))?', 'i'));
+        if (hit) {
+          put('brand', wb, 0.85);
+          if (hit[1]) put('model', hit[1], 0.75);
+          break;
+        }
+      }
+      const ref = raw.match(/\b(\d{5,6}[A-Z]?|\d{3}\.\d{2}\.\d{2}\.\d{2}\.\d{2}\.\d{3}|S[A-Z]{2,3}\d{3,4})\b/);
+      if (ref) put('reference', ref[1], 0.85);
+      if (/\bmanual\s*wind\b/i.test(raw)) put('movement', 'Manual Wind', 0.85);
+      else if (/\bautomatic\b/i.test(raw)) put('movement', 'Automatic', 0.85);
+      if (/\bfull\s*set\b|\bbox\s*(?:and|&)\s*papers\b/i.test(raw)) put('boxAndPapers', 'Full Set', 0.85);
+      else if (/\bwatch\s*only\b/i.test(raw)) put('boxAndPapers', 'Watch Only', 0.85);
+    } else if (catInfo.categoryId === 'gym_equipment') {
+      const G_BRANDS = ['Rogue','Concept2','Peloton','Bowflex','Rep','Kettlebell Kings','Titan'];
+      for (const gb of G_BRANDS) {
+        const hit = t.match(new RegExp('\\b' + gb + '\\b(?:\\s+([A-Za-z0-9+-]+(?:\\s+[A-Za-z0-9+-]+)?))?', 'i'));
+        if (hit) {
+          put('brand', gb, 0.85);
+          if (hit[1]) put('equipmentType', hit[1], 0.75);
+          break;
+        }
+      }
+    } else if (catInfo.categoryId === 'electronics') {
+      const E_BRANDS = ['Apple','MacBook','iPhone','iPad','Sony','NVIDIA','LG','Canon','Nikon','Fujifilm'];
+      for (const eb of E_BRANDS) {
+        const hit = t.match(new RegExp('\\b' + eb + '\\b(?:\\s+([A-Za-z0-9-]+(?:\\s+[A-Za-z0-9-]+)?))?', 'i'));
+        if (hit) {
+          put('brand', /^(MacBook|iPhone|iPad)$/i.test(eb) ? 'Apple' : eb, 0.85);
+          put('model', /^(MacBook|iPhone|iPad)$/i.test(eb) ? (eb + (hit[1] ? ' ' + hit[1] : '')) : (hit[1] || eb), 0.75);
+          break;
+        }
       }
     }
-    const title = [fields.year && fields.year.value, fields.make && fields.make.value, fields.model && fields.model.value].filter(Boolean).join(' ');
+
+    const title = [
+      fields.year && fields.year.value,
+      fields.make && fields.make.value,
+      fields.brand && fields.brand.value,
+      fields.model && fields.model.value,
+      fields.equipmentType && fields.equipmentType.value,
+    ].filter(Boolean).join(' ');
     return {
-      categoryId: classify(t).categoryId,
+      categoryId: catInfo.categoryId,
       title: title || (detectedUrl ? new URL(detectedUrl).hostname + ' listing' : 'Untitled listing'),
       fields,
       shippingCost,
@@ -420,7 +483,10 @@ const LocalExtractor = {
 };
 function classify(text){
   const t = String(text || '').toLowerCase();
-  if (/(rolex|omega|tudor|seiko|grand seiko|patek|audemars|cartier|breitling|automatic|manual wind|chronograph|caliber|box and papers|watch)/.test(t)) {
+  if (/(carmax\.com|carvana\.com|autotrader\.com|cargurus\.com|cars\.com|\bvin\b|\bmileage\b|\bmiles\b|\bodometer\b|\bsedan\b|\bsuv\b|\btruck\b|\bclean\s*title\b|\bsalvage\b|\btoyota\b|\bhonda\b|\bford\b|\bchevrolet\b|\bbmw\b|\bsubaru\b|\btesla\b|\bhyundai\b|\bkia\b|\bmazda\b|\bjeep\b|\bmercedes\b)/.test(t)) {
+    return { categoryId: 'vehicle', confidence: 0.9 };
+  }
+  if (/(rolex|omega|tudor|seiko|grand seiko|patek|audemars|cartier|breitling|manual wind|chronograph|caliber|box and papers|watch)/.test(t)) {
     return { categoryId: 'mechanical_watches', confidence: 0.85 };
   }
   if (/(rogue|concept2|peloton|bowflex|squat rack|power rack|barbell|dumbbell|kettlebell|treadmill|erg|gym)/.test(t)) {
@@ -429,8 +495,7 @@ function classify(text){
   if (/(macbook|iphone|ipad|sony|camera|lens|rtx|gpu|laptop|oled|electronics)/.test(t)) {
     return { categoryId: 'electronics', confidence: 0.8 };
   }
-  const hit = /(car|vehicle|suv|sedan|truck|mileage|miles|vin|odometer|awd|fwd|rwd|title|salvage|clean title|dealer|private party|carmax|carvana|autotrader)/.test(t);
-  return { categoryId: 'vehicle', confidence: hit ? 0.85 : 0.4 };
+  return { categoryId: 'vehicle', confidence: 0.4 };
 }
 
 /* =====================================================================
@@ -464,7 +529,7 @@ function numField(id, label, value, opts){
   const suffix = (opts.pctScale || opts.pctSuffix) ? '%' : '';
   return '<div class="field"><label>'+esc(label)+'</label><div class="input-group">' +
     (dollar ? '<span class="prefix">$</span>' : '') +
-    '<input id="'+id+'" class="input" type="text" inputmode="decimal" value="'+shown+'" data-cf="1" style="'+(suffix ? 'padding-right:28px' : '')+'">' +
+    '<input id="'+id+'" class="input" type="text" inputmode="decimal" value="'+shown+'"'+(opts.skipCf?'':' data-cf="1"')+' style="'+(suffix ? 'padding-right:28px' : '')+'">' +
     (suffix ? '<span class="prefix" style="left:auto;right:12px">%</span>' : '') +
     '</div></div>';
 }
@@ -694,7 +759,7 @@ function benchmarkHTML(opp, bm){
     '<div class="divider"></div>' +
     '<div class="grid2">' +
       '<div class="field"><label>Type</label><select id="bm_kind">' + Object.keys(BENCHMARK_KIND_LABEL).map(k => '<option value="'+k+'">'+BENCHMARK_KIND_LABEL[k]+'</option>').join('') + '</select></div>' +
-      numField('bm_value','Value', bm ? bm.value : '', { dollar:true }) +
+      numField('bm_value','Value', bm ? bm.value : '', { dollar:true, skipCf:true }) +
     '</div>' +
     '<div class="field"><label>Where did this number come from?</label><input id="bm_source" class="input" type="text" value="'+esc(bm?bm.source:'')+'" placeholder="e.g. My research / a listing I found"></div>' +
     '<div class="field"><label>Note (optional)</label><input id="bm_note" class="input" type="text" value="'+esc(bm?bm.note:'')+'" placeholder="Any context"></div>' +
@@ -765,7 +830,7 @@ function renderArbitrage(){
   $('#screen').innerHTML = '<div class="screen-pad">' +
     pageHead('Geographic Arbitrage', 'Same model, different regions — where is it cheaper?') +
     (models.length ? arbModelsHTML(models) + arbResultHTML() : '<div class="empty"><div class="empty-emoji">🗺</div>Add listings with a make, model and region to compare.</div>') +
-    '<p class="tiny muted mt12">Based on your stored listings and sample data — not a verified market claim.</p>' +
+    '<p class="tiny muted mt12">Based on your stored listings — not a verified market claim.</p>' +
   '</div>';
   bindArbitrage();
 }

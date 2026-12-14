@@ -1,4 +1,4 @@
-const CACHE = "opportunity-engine-v2";
+const CACHE = "opportunity-engine-v3";
 const ASSETS = ["./", "index.html", "styles.css", "app.js", "icon.svg", "manifest.webmanifest"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
