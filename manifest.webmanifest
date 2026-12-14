@@ -3,8 +3,8 @@
   "short_name": "Opportunity",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0A0D14",
-  "theme_color": "#0A0D14",
+  "background_color": "#070B14",
+  "theme_color": "#070B14",
   "icons": [
     {
       "src": "icon.svg",

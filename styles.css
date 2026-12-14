@@ -1,26 +1,26 @@
-/* Opportunity Engine — professional dark theme */
+/* Opportunity Engine — refined midnight obsidian & emerald-cyan theme */
 :root {
-  --bg: #0A0D14;
-  --surface: #12161F;
-  --surface2: #1A202C;
-  --surface3: #222A38;
-  --text: #EAF0FA;
-  --text-secondary: #8FA0B8;
-  --text-faint: #64748C;
-  --separator: #242E3D;
-  --accent: #4D9FFF;
-  --on-accent: #06121F;
-  --accent-soft: #12233A;
-  --success: #35C985;
-  --success-bg: #0E2A1E;
-  --danger: #FF6B6B;
-  --danger-bg: #2E1517;
-  --warn: #F5B544;
-  --warn-bg: #2B2210;
-  --info: #5EC4FF;
-  --info-bg: #0F2533;
-  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.4);
-  --radius: 15px;
+  --bg: #070B14;
+  --surface: #0F172A;
+  --surface2: #162036;
+  --surface3: #1E293B;
+  --text: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --text-faint: #64748B;
+  --separator: #1E293B;
+  --accent: #22D3EE;
+  --on-accent: #04131C;
+  --accent-soft: #0C2B3B;
+  --success: #10B981;
+  --success-bg: #06281E;
+  --danger: #FB7185;
+  --danger-bg: #2E111B;
+  --warn: #FBBF24;
+  --warn-bg: #2C2008;
+  --info: #38BDF8;
+  --info-bg: #0C2538;
+  --shadow: 0 2px 6px rgba(0,0,0,.45), 0 12px 28px rgba(0,0,0,.45);
+  --radius: 16px;
   --radius-sm: 10px;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
