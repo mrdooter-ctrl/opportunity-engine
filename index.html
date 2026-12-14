@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0D14">
+<title>Opportunity Engine</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" class="app">
+
+  <header class="topbar">
+    <div class="topbar-title">Opportunity Engine</div>
+    <span class="topbar-badge">MVP · Local data</span>
+  </header>
+
+  <main id="screen" class="screen" role="main"></main>
+
+  <nav class="tabbar" aria-label="Main navigation">
+    <button class="tab" data-tab="scanner" aria-label="Opportunity Scanner">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"></path></svg>
+      <span>Scanner</span>
+    </button>
+    <button class="tab" data-tab="autopsy" aria-label="Deal Autopsy">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"></path></svg>
+      <span>Autopsy</span>
+    </button>
+    <button class="tab" data-tab="arbitrage" aria-label="Geographic Arbitrage">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
+      <span>Arbitrage</span>
+    </button>
+    <button class="tab" data-tab="intel" aria-label="Market Intelligence">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"></path></svg>
+      <span>Intel</span>
+    </button>
+    <button class="tab" data-tab="tracker" aria-label="Opportunity Tracker">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>
+      <span>Tracker</span>
+    </button>
+  </nav>
+
+  <div id="overlayRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
