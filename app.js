@@ -147,8 +147,24 @@ function buildSamples(){
   return { opps, benchmarks };
 }
 
-/* ---------------- Store ---------------- */
-const LS_KEY = 'oe_v2';
+/* ---------------- Store (per-user profiles) ---------------- */
+const LS_KEY_PREFIX = 'oe_v2';
+const LS_PROFILES_KEY = 'oe_profiles_v1';
+const LS_ACTIVE_PROFILE_KEY = 'oe_active_profile_v1';
+
+function getProfiles(){
+  try {
+    const arr = JSON.parse(localStorage.getItem(LS_PROFILES_KEY) || '["default"]');
+    return Array.isArray(arr) && arr.length ? arr : ['default'];
+  } catch { return ['default']; }
+}
+function getActiveProfile(){
+  try { return localStorage.getItem(LS_ACTIVE_PROFILE_KEY) || 'default'; } catch { return 'default'; }
+}
+function profileKey(profile){
+  return profile === 'default' ? LS_KEY_PREFIX : `${LS_KEY_PREFIX}:${profile}`;
+}
+let activeProfile = getActiveProfile();
 function defaultState(){
   return {
     opportunities: [], benchmarks: [], prefs: { taxRate: 0.065 },
@@ -157,10 +173,32 @@ function defaultState(){
 }
 let state = loadState();
 function loadState(){
-  try { const raw = localStorage.getItem(LS_KEY); if (raw){ return Object.assign(defaultState(), JSON.parse(raw)); } } catch(e){}
+  try { const raw = localStorage.getItem(profileKey(activeProfile)); if (raw){ return Object.assign(defaultState(), JSON.parse(raw)); } } catch(e){}
   return defaultState();
 }
-function saveState(){ try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e){} }
+function saveState(){ try { localStorage.setItem(profileKey(activeProfile), JSON.stringify(state)); } catch(e){} }
+function switchProfile(name){
+  const clean = String(name || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-').toLowerCase() || 'default';
+  const profiles = getProfiles();
+  if (!profiles.includes(clean)) {
+    profiles.push(clean);
+    try { localStorage.setItem(LS_PROFILES_KEY, JSON.stringify(profiles)); } catch {}
+  }
+  activeProfile = clean;
+  try { localStorage.setItem(LS_ACTIVE_PROFILE_KEY, clean); } catch {}
+  state = loadState();
+  compareMode = false;
+  pendingExtract = null;
+}
+function deleteOpportunity(id){
+  state.opportunities = state.opportunities.filter(o => o.id !== id);
+  state.benchmarks = state.benchmarks.filter(b => b.opportunityId !== id);
+  state.compareIds = state.compareIds.filter(cid => cid !== id);
+  if (state.selectedOppId === id) {
+    state.selectedOppId = state.opportunities[0] ? state.opportunities[0].id : null;
+  }
+  saveState();
+}
 function seedIfNeeded(){
   state.seeded = true;
 }
@@ -949,6 +987,7 @@ function renderTracker(){
     (compareMode && state.compareIds.length >= 2 ? '<button class="btn btn-primary btn-sm" data-action="show-compare">Compare '+state.compareIds.length+'</button>' : '') +
     '<button class="btn btn-secondary btn-sm" data-action="export-json">Export JSON</button>' +
     '<label class="btn btn-secondary btn-sm" style="cursor:pointer">Import JSON<input type="file" accept=".json,application/json" data-action="import-json" style="display:none"></label>' +
+    (state.opportunities.length ? '<button class="btn btn-secondary btn-sm" style="color:var(--danger)" data-action="clear-all">Clear All</button>' : '') +
     '</div>' +
     (list.length ? list.map(trackerCardHTML).join('') : '<div class="empty"><div class="empty-emoji">🗂</div>No listings here.</div>') +
   '</div>';
@@ -964,7 +1003,7 @@ function trackerCardHTML(o){
       '<div class="small muted">'+esc(regionOf(o)||'—')+' · '+fmtMiles(o.listing.mileage)+' · '+esc(o.listing.condition||'—')+'</div>' +
       '<div class="badge-row">'+statusBadge(o.status)+(benchmarkFor(o)?'<span class="badge '+(an.delta==null?'neutral':an.delta>=0?'green':v.cls==='thin'?'amber':'red')+'">'+v.mark+' '+(an.delta!=null?money(an.delta):'—')+'</span>':'')+'</div>' +
     '</div>' +
-    '<div style="text-align:right;flex:0 0 auto"><div class="money" style="font-weight:700">'+money(toNum(o.listing.listingPrice))+'</div><button class="btn btn-secondary btn-sm mt8" data-action="open-opp" data-id="'+o.id+'">Autopsy</button></div>' +
+    '<div style="text-align:right;flex:0 0 auto"><div class="money" style="font-weight:700">'+money(toNum(o.listing.listingPrice))+'</div><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px;"><button class="btn btn-secondary btn-sm" data-action="open-opp" data-id="'+o.id+'">Autopsy</button><button class="btn btn-secondary btn-sm" style="color:var(--danger)" data-action="delete-opp" data-id="'+o.id+'">Delete</button></div></div>' +
     '</div></div>';
 }
 function bindTracker(){
@@ -979,6 +1018,21 @@ function bindTracker(){
   });
   $$('#screen [data-action="show-compare"]').forEach(b => b.onclick = openCompareSheet);
   $$('#screen [data-action="open-opp"]').forEach(b => b.onclick = () => { state.selectedOppId = b.dataset.id; saveState(); state.activeTab = 'autopsy'; render(); });
+  $$('#screen [data-action="delete-opp"]').forEach(b => b.onclick = () => {
+    deleteOpportunity(b.dataset.id);
+    toast('Listing deleted');
+    renderTracker();
+  });
+  $$('#screen [data-action="clear-all"]').forEach(b => b.onclick = () => {
+    if (!confirm('Delete all listings and benchmarks for user "' + activeProfile + '"?')) return;
+    state.opportunities = [];
+    state.benchmarks = [];
+    state.compareIds = [];
+    state.selectedOppId = null;
+    saveState();
+    toast('All entries cleared');
+    renderTracker();
+  });
   $$('#screen [data-action="export-json"]').forEach(b => b.onclick = () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -1016,8 +1070,27 @@ function openCompareSheet(){
 /* =====================================================================
    Bootstrap
    ===================================================================== */
+function renderProfileBar(){
+  const sel = $('#profilePicker');
+  if (!sel) return;
+  const profiles = getProfiles();
+  if (!profiles.includes(activeProfile)) profiles.push(activeProfile);
+  sel.innerHTML = profiles.map(p => '<option value="'+esc(p)+'" '+(p===activeProfile?'selected':'')+'>'+esc(p)+'</option>').join('');
+}
 function bindGlobal(){
   $$('.tab').forEach(t => t.onclick = () => { state.activeTab = t.dataset.tab; saveState(); render(); });
+  renderProfileBar();
+  const sel = $('#profilePicker');
+  if (sel) sel.onchange = () => { switchProfile(sel.value); renderProfileBar(); render(); toast('Switched to user: ' + activeProfile); };
+  const addBtn = $('#addProfileBtn');
+  if (addBtn) addBtn.onclick = () => {
+    const name = prompt('New user profile name (e.g. alex, work):');
+    if (!name || !name.trim()) return;
+    switchProfile(name);
+    renderProfileBar();
+    render();
+    toast('Active user: ' + activeProfile);
+  };
 }
 function init(){
   seedIfNeeded();

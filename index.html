@@ -14,7 +14,11 @@
 
   <header class="topbar">
     <div class="topbar-title">Opportunity Engine</div>
-    <span class="topbar-badge">MVP · Local data</span>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <select id="profilePicker" aria-label="User profile" style="background:var(--surface2);color:var(--text);border:1px solid var(--separator);border-radius:8px;padding:4px 8px;font-size:12px;"></select>
+      <button id="addProfileBtn" class="btn btn-secondary btn-sm" style="padding:4px 8px;font-size:12px;">+ User</button>
+      <span class="topbar-badge">Local data</span>
+    </div>
   </header>
 
   <main id="screen" class="screen" role="main"></main>

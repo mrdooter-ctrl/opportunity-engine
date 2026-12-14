@@ -25,10 +25,10 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(
-  code + '\nthis.__exports = { CATEGORIES, CostEngine, AnalysisEngine, SpreadEngine, LocalExtractor, state, seedIfNeeded };',
+  code + '\nthis.__exports = { CATEGORIES, CostEngine, AnalysisEngine, SpreadEngine, LocalExtractor, state, seedIfNeeded, addOpportunity, deleteOpportunity, switchProfile, getProfiles };',
   sandbox
 );
-const { CATEGORIES, CostEngine, AnalysisEngine, LocalExtractor, state, seedIfNeeded } = sandbox.__exports;
+const { CATEGORIES, CostEngine, AnalysisEngine, LocalExtractor, state, seedIfNeeded, addOpportunity, deleteOpportunity, switchProfile, getProfiles } = sandbox.__exports;
 seedIfNeeded();
 
 // 0. CarMax URL + text extraction
@@ -158,5 +158,19 @@ assert.equal(neg.verdict, 'negative_margin');
 
 const nodata = AnalysisEngine.analyze(opp, null);
 assert.equal(nodata.verdict, 'insufficient_data');
+
+// 4. Delete entry & multi-user profile isolation
+const added = addOpportunity({ title: 'Test Car', listing: { listingPrice: 10000 } });
+assert.equal(sandbox.__exports.state.opportunities.length, 1);
+deleteOpportunity(added.id);
+assert.equal(sandbox.__exports.state.opportunities.length, 0);
+
+switchProfile('alex');
+addOpportunity({ title: 'Alex Car', listing: { listingPrice: 15000 } });
+assert.ok(getProfiles().includes('alex'));
+switchProfile('default');
+// default profile remains empty while alex has Alex Car
+assert.equal(storage.get('oe_v2:alex').includes('Alex Car'), true);
+assert.equal(storage.get('oe_v2') ? storage.get('oe_v2').includes('Alex Car') : false, false);
 
 console.log('ALL OPPORTUNITY ENGINE TESTS PASSED');
